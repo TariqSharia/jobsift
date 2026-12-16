@@ -153,6 +153,8 @@ def parse_json_items(data, src):
             "url": link,
             "text": text or title,
             "source": name,
+            # Shown in the alert only (never used to filter): the source's own location field.
+            "where": clean_html(to_text(get_path(item, geo)))[:120] if geo else "",
         })
     return jobs
 
@@ -176,6 +178,7 @@ def parse_rss_entries(entries, src):
             "url": link,
             "text": clean_html(f"{title} {region} {e.get('summary', '')}"),
             "source": src["name"],
+            "where": region[:120],
         })
     return jobs
 
@@ -316,9 +319,11 @@ SAFE_TOKEN = re.compile(r"[A-Za-z0-9_.-]+")
 
 
 def _company_job(ats, token, job_id, title, company, url, text, location=""):
+    loc = clean_html(location)
     return {
         "board": True,
-        "location": clean_html(location),
+        "location": loc,
+        "where": loc[:120],
         "id": f"{ats}-{token}-{job_id}",
         "title": clean_html(title),
         "company": company or token,
@@ -349,10 +354,12 @@ def parse_ashby(data, token):
             str(j.get("workplaceType", "")).lower() == "remote" else ""
         locs = " ".join([to_text(j.get("location")), to_text(j.get("secondaryLocations"))])
         text = f"{j.get('title', '')} {remote} {locs} {j.get('descriptionPlain', '')}"
-        jobs.append(_company_job(
+        job = _company_job(
             "ashby", token, j.get("id"), j.get("title", ""), None,
             j.get("jobUrl") or j.get("applyUrl"), text, f"{remote} {locs}",
-        ))
+        )
+        job["where"] = clean_html(locs)[:120] or remote  # "Remote, EMEA", not "remote Remote, EMEA"
+        jobs.append(job)
     return jobs
 
 

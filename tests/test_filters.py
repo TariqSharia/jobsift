@@ -253,3 +253,49 @@ def test_real_config_walls_drop_hybrid_and_local_language_jobs():
         assert filter_jobs([make_job(text)], config) == [], text
     open_job = "Node.js backend engineer. Fully remote, work from anywhere. We use hybrid cloud."
     assert len(filter_jobs([make_job(open_job)], config)) == 1
+
+
+def test_amer_and_apac_are_region_walls():
+    from filters import geo_blocked
+    assert geo_blocked("Remote, AMER")
+    assert geo_blocked("Remote, APAC")
+    assert not geo_blocked("Remote, EMEA; Remote, AMER")
+
+
+def test_strict_board_location_keeps_only_open_regions():
+    from filters import board_location_open
+    for loc in ("Remote, Global", "remote Remote, EMEA", "Remote", "Worldwide",
+                "Remote, Palestine"):
+        assert board_location_open(loc, extra_ok=["palestine"]), loc
+    for loc in ("remote Remote, AMER", "Remote, Japan", "Remote, London UK",
+                "Remote, Israel", "San Francisco, CA, US", "Remote, APAC"):
+        assert not board_location_open(loc, extra_ok=["palestine"]), loc
+
+
+def test_strict_board_mode_only_applies_to_boards_and_when_enabled():
+    job = {"title": "Backend Engineer", "text": "node.js backend remote", "board": True,
+           "location": "remote Remote, Japan"}
+    assert passes_filters(job, CONFIG)[0]  # off by default
+    strict = dict(CONFIG, board_location_strict=True)
+    assert not passes_filters(job, strict)[0]
+    assert passes_filters(dict(job, location="Remote, Global"), strict)[0]
+    assert passes_filters(dict(job, board=False), strict)[0]  # aggregators unchanged
+
+
+def test_preferred_titles_rank_first():
+    from filters import score_job
+    cfg = {"core_title_keywords": ["engineer"],
+           "preferred_title_keywords": ["solutions engineer", "forward deployed"]}
+    base = {"text": "node"}
+    sol = score_job({**base, "title": "Solutions Engineer"}, cfg)
+    fde = score_job({**base, "title": "Forward Deployed Engineer"}, cfg)
+    sup = score_job({**base, "title": "Support Engineer"}, cfg)
+    assert sol == fde == sup + 1
+
+
+def test_alert_shows_location_line():
+    from notifier import format_job
+    job = {"title": "Support Engineer", "source": "supabase (ashby)", "url": "http://x",
+           "where": "Remote, EMEA", "score": 6}
+    assert "📍 Remote, EMEA" in format_job(job)
+    assert "📍" not in format_job(dict(job, where=""))
