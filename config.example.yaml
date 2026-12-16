@@ -257,6 +257,15 @@ abroad_signal_keywords:
 home_region_terms: []
 home_utc_offsets: []
 
+# Company job boards (Greenhouse / Ashby / Lever) publish a real location field. When this is
+# true, a board job is kept only if that field names an open region (Worldwide, Global, EMEA,
+# Middle East, ...), one of your home_region_terms, or is a bare "Remote". So "Remote, AMER",
+# "Remote, Japan" or "Remote, London UK" are dropped. Other sources are not affected.
+board_location_strict: false
+
+# Titles containing any of these get +1, so the role types you want most are sent first.
+preferred_title_keywords: []
+
 # Titles containing any of these rank 3 points lower (never blocked), so development roles
 # come first and support roles still show up further down. Delete the list to turn it off.
 deprioritize_title_keywords:

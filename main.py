@@ -71,7 +71,8 @@ def update_inbox(jobs, path=None):
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
     fresh = [{
         "ref": j["ref"], "found": now, "title": j["title"], "company": j.get("company", ""),
-        "source": j["source"], "url": j["url"], "strong_signal": bool(j.get("strong_signal")),
+        "source": j["source"], "url": j["url"], "where": j.get("where", ""),
+        "strong_signal": bool(j.get("strong_signal")),
         "money": j.get("money", []), "text": j["text"][:INBOX_TEXT_MAX],
     } for j in jobs]
     have = {j["ref"] for j in fresh}

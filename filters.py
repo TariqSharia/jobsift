@@ -161,6 +161,8 @@ def score_job(job, config):
         score += 3
     elif not job.get("loose_title"):
         score += 1
+    if _contains_any(title, config.get("preferred_title_keywords", [])):
+        score += 1  # the role types you want most, so they are sent first
     stack = config.get("stack_keywords", [])
     score += min(3, sum(1 for w in dict.fromkeys(stack) if w.lower() in text))
     if job.get("strong_signal"):
@@ -189,12 +191,14 @@ def score_job(job, config):
 
 
 _GEO_DENY = re.compile(
-    r"\b(us|usa|u\.s\.|united states|north america|canada|americas|latam|latin america|"
-    r"uk|united kingdom|europe|european union|eu)\b"
+    r"\b(us|usa|u\.s\.|united states|north america|canada|americas|amer|latam|latin america|"
+    r"uk|united kingdom|europe|european union|eu|apac|apj|anz)\b"
 )
 _GEO_OK = re.compile(
     r"\b(anywhere|worldwide|global|emea|middle east|mena|asia|any location)\b"
 )
+# Words that say nothing about WHERE: a board location made only of these is a bare "Remote".
+_GEO_NEUTRAL = re.compile(r"\b(remote|fully|full[- ]time|work from home|wfh|home based)\b")
 
 
 def geo_blocked(location, extra_ok=()):
@@ -211,10 +215,31 @@ def geo_blocked(location, extra_ok=()):
     return not any(str(t).lower() in loc for t in extra_ok if str(t).strip())
 
 
+def board_location_open(location, extra_ok=()):
+    """Strict check for company job boards (Greenhouse / Ashby / Lever).
+
+    Their location field is the real answer to "who can apply", so it must name an open
+    region (Worldwide, Global, EMEA, ...) or one of your `home_region_terms`, or be a bare
+    "Remote" with no place in it. "Remote, AMER", "Remote, Japan" or "Remote, London UK" fail.
+    """
+    loc = (location or "").lower()
+    if _GEO_OK.search(loc):
+        return True
+    if any(str(t).lower() in loc for t in extra_ok if str(t).strip()):
+        return True
+    rest = re.sub(r"[^a-z]+", " ", _GEO_NEUTRAL.sub(" ", loc)).strip()
+    return rest == ""
+
+
 def passes_filters(job, config):
     text_lower = job["text"].lower()
+    home = config.get("home_region_terms", [])
 
-    if geo_blocked(job.get("location"), config.get("home_region_terms", [])):
+    if geo_blocked(job.get("location"), home):
+        return False, []
+
+    if job.get("board") and config.get("board_location_strict") and \
+            not board_location_open(job.get("location"), home):
         return False, []
 
     if not config.get("include_appian", True) and "appian" in job["title"].lower():

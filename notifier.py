@@ -30,9 +30,11 @@ def format_job(job):
     flag_label = esc(job.get("flag_label", "check"))
     flagged = f"\n⚠️ {flag_label}: {esc(', '.join(flags))}" if flags else ""
     ref = f"\nref: <code>{esc(job['ref'])}</code>" if job.get("ref") else ""
+    where = (job.get("where") or "").strip()
+    place = f"\n📍 {esc(where)}" if where else ""
     return (
         f"{tag}<b>{esc(job['title'])}</b>{score}{money}{years}{level}{part}{game}{abroad}\n"
-        f"{esc(job['source'])}{company}{flagged}\n{esc(job['url'])}{ref}"
+        f"{esc(job['source'])}{company}{place}{flagged}\n{esc(job['url'])}{ref}"
     )
 
 
