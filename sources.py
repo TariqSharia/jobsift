@@ -449,6 +449,7 @@ def fetch_all(sources):
             err = None
             if warn:
                 err = "; ".join(warn[:3]) + (f" (+{len(warn) - 3} more)" if len(warn) > 3 else "")
+                print(f"[sources] {name}: skipped {'; '.join(warn)}")
             stats.append({"name": name, "count": len(found), "error": err})
         except Exception as e:  # noqa: BLE001 - one bad source must not stop the rest
             err = describe_error(e)
