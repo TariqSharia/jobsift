@@ -12,6 +12,7 @@ import html
 import os
 import re
 import time
+from datetime import datetime, timezone
 
 import feedparser
 import requests
@@ -119,6 +120,51 @@ def tz_ok(value, hours=None):
     return any(h in value for h in hours)
 
 
+def to_timestamp(value):
+    """Unix seconds from a number (seconds or milliseconds) or an ISO date; None if unreadable."""
+    if value in (None, "") or isinstance(value, bool):
+        return None
+    try:
+        n = float(value)
+        return n / 1000 if n > 1e11 else n
+    except (TypeError, ValueError):
+        pass
+    try:
+        d = datetime.fromisoformat(str(value).strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def is_stale(item, src, now=None):
+    """True if the posting has expired (`expires_field`) or is older than `max_age_days`.
+
+    A missing or unreadable date never drops a job.
+    """
+    now = time.time() if now is None else now
+    if src.get("expires_field"):
+        end = to_timestamp(get_path(item, src["expires_field"]))
+        if end is not None and end < now:
+            return True
+    if src.get("posted_field") and src.get("max_age_days"):
+        posted = to_timestamp(get_path(item, src["posted_field"]))
+        if posted is not None and now - posted > float(src["max_age_days"]) * 86400:
+            return True
+    return False
+
+
+def where_label(value):
+    """Location text for the alert. A long country list becomes 'Palestine + 148 more'."""
+    if isinstance(value, list):
+        names = [to_text(v.get("name") if isinstance(v, dict) else v) for v in value]
+        names = [n for n in names if n]
+        home = [n for n in names if any(t in n.lower() for t in _HOME["terms"])]
+        if home and len(names) > 3:
+            return clean_html(f"{home[0]} + {len(names) - 1} more countries")
+        return clean_html(", ".join(names))[:120]
+    return clean_html(to_text(value))[:120]
+
+
 def parse_json_items(data, src):
     name = src["name"]
     items = get_path(data, src["items_path"]) if src.get("items_path") else data
@@ -137,6 +183,8 @@ def parse_json_items(data, src):
             continue
         if src.get("tz_field") and not tz_ok(get_path(item, src["tz_field"])):
             continue
+        if is_stale(item, src):
+            continue
         raw_id = get_path(item, src.get("id", "id"))
         link = to_text(get_path(item, src.get("link", "url")))
         job_id = raw_id if raw_id is not None else link
@@ -154,7 +202,7 @@ def parse_json_items(data, src):
             "text": text or title,
             "source": name,
             # Shown in the alert only (never used to filter): the source's own location field.
-            "where": clean_html(to_text(get_path(item, geo)))[:120] if geo else "",
+            "where": where_label(get_path(item, geo)) if geo else "",
         })
     return jobs
 
@@ -183,23 +231,52 @@ def parse_rss_entries(entries, src):
     return jobs
 
 
-def fetch_json(src):
-    headers = dict(HEADERS)
-    headers.update(expand_env(src.get("headers") or {}))
+def _fetch_json_pages(src, headers, extra=None):
+    """All pages of one request. Paging is by offset, or by page number with `page_start`."""
     pages = max(1, int(src.get("pages") or 1))
     size = int(src.get("page_size") or 0)
+    start = src.get("page_start")
     jobs = []
     for page in range(pages):
         params = dict(expand_env(src.get("params") or {}))
+        params.update(extra or {})
         if pages > 1 and src.get("page_param"):
-            params[src["page_param"]] = page * size  # offset-style paging
+            params[src["page_param"]] = page * size if start is None else int(start) + page
         r = requests.get(expand_env(src["url"]), params=params, headers=headers, timeout=TIMEOUT)
         r.raise_for_status()
-        batch = parse_json_items(r.json(), src)
-        jobs += batch
-        if pages == 1 or not batch:
+        data = r.json()
+        jobs += parse_json_items(data, src)
+        # Stop on an empty page, not on an empty *filtered* page: the next one may still match.
+        raw = get_path(data, src["items_path"]) if src.get("items_path") else data
+        if not raw:
             break
     return jobs
+
+
+def fetch_json(src):
+    """One JSON feed or, with `queries`, one search per phrase on the same API.
+
+    Search results overlap, so jobs are de-duplicated by id. A failed search is reported as a
+    warning and does not hide the others; the source fails only if every search failed.
+    """
+    headers = dict(HEADERS)
+    headers.update(expand_env(src.get("headers") or {}))
+    queries = [str(q) for q in (src.get("queries") or []) if str(q).strip()]
+    if not queries:
+        return _fetch_json_pages(src, headers)
+    found, bad = {}, []
+    for i, q in enumerate(queries):
+        if i:
+            time.sleep(float(src.get("query_delay", 1)))
+        try:
+            for job in _fetch_json_pages(src, headers, {src.get("query_param", "q"): q}):
+                found.setdefault(job["id"], job)
+        except Exception as e:  # noqa: BLE001 - one failed search must not hide the others
+            bad.append(f"{q}: {describe_error(e)}")
+    if len(bad) == len(queries):
+        raise ValueError("all searches failed: " + "; ".join(bad[:2]))
+    src.setdefault("_warnings", []).extend(bad)
+    return list(found.values())
 
 
 def fetch_rss(src):

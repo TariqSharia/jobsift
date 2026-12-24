@@ -1,4 +1,5 @@
 import pytest
+import requests
 
 import sources
 from notifier import format_job, format_summary, post_message, send_jobs
@@ -301,3 +302,78 @@ def test_annotate_hn_authors_respects_the_lookup_cap():
 def test_format_job_shows_hires_abroad_label():
     out = format_job({"title": "T", "source": "S", "url": "u", "abroad": True})
     assert "hires abroad" in out
+
+
+# ---------- one search per phrase (Himalayas search) ----------
+class _Page:
+    def __init__(self, jobs, status=200):
+        self.jobs, self.status = jobs, status
+
+    def raise_for_status(self):
+        if self.status >= 400:
+            raise requests.HTTPError(response=type("R", (), {"status_code": self.status})())
+
+    def json(self):
+        return {"jobs": self.jobs}
+
+
+SEARCH = {"name": "Himalayas", "type": "json", "url": "https://x.test/search",
+          "params": {"country": "PS"}, "queries": ["solutions engineer", "backend"],
+          "query_delay": 0, "pages": 3, "page_param": "page", "page_start": 1,
+          "items_path": "jobs", "id": "guid", "link": "url"}
+
+
+def test_queries_page_from_one_and_dedupe(monkeypatch):
+    calls = []
+
+    def fake_get(url, params=None, **kw):
+        calls.append((params["q"], params["page"], params["country"]))
+        jobs = [{"guid": "same", "title": "A"}, {"guid": params["q"], "title": "B"}]
+        return _Page(jobs if params["page"] == 1 else [])
+
+    monkeypatch.setattr(sources.requests, "get", fake_get)
+    jobs = sources.fetch_json(dict(SEARCH))
+    assert calls == [("solutions engineer", 1, "PS"), ("solutions engineer", 2, "PS"),
+                     ("backend", 1, "PS"), ("backend", 2, "PS")]
+    assert [j["id"] for j in jobs] == [
+        "himalayas-same", "himalayas-solutions engineer", "himalayas-backend"]
+
+
+def test_one_failed_query_is_a_warning_all_failed_is_an_error(monkeypatch):
+    monkeypatch.setattr(sources.requests, "get", lambda url, params=None, **kw: _Page(
+        [{"guid": "1", "title": "A"}], 429 if params["q"] == "backend" else 200))
+    jobs, stats = sources.fetch_all([dict(SEARCH, pages=1)])
+    assert len(jobs) == 1 and stats[0]["error"] == "backend: HTTP 429"
+    monkeypatch.setattr(sources.requests, "get", lambda *a, **kw: _Page([], 429))
+    jobs, stats = sources.fetch_all([dict(SEARCH)])
+    assert jobs == [] and "all searches failed" in stats[0]["error"]
+
+
+def test_paging_continues_when_a_page_has_only_filtered_jobs(monkeypatch):
+    pages = {1: [{"guid": "1", "title": "A", "geo": ["Japan"]}],
+             2: [{"guid": "2", "title": "B", "geo": []}], 3: []}
+    monkeypatch.setattr(sources.requests, "get",
+                        lambda url, params=None, **kw: _Page(pages[params["page"]]))
+    jobs = sources.fetch_json(dict(SEARCH, queries=["x"], geo_field="geo"))
+    assert [j["id"] for j in jobs] == ["himalayas-2"]
+
+
+def test_expired_and_old_postings_are_dropped():
+    src = {"expires_field": "end", "posted_field": "start", "max_age_days": 30}
+    now, day = 1_800_000_000, 86400
+    assert sources.is_stale({"end": now - day}, src, now)
+    assert sources.is_stale({"end": now + day, "start": (now - 31 * day) * 1000}, src, now)
+    assert not sources.is_stale({"end": now + day, "start": now - 5 * day}, src, now)
+    assert not sources.is_stale({"end": "soon", "start": None}, src, now)
+    assert sources.is_stale({"end": "2020-01-01T00:00:00Z"}, src, now)
+
+
+def test_where_label_shortens_long_country_lists():
+    sources.configure({"home_region_terms": ["palestine"]})
+    try:
+        many = [{"name": n} for n in ("Albania", "Egypt", "Palestine, State of", "Spain")]
+        assert sources.where_label(many) == "Palestine, State of + 3 more countries"
+        assert sources.where_label(["Egypt", "Jordan"]) == "Egypt, Jordan"
+        assert sources.where_label("Anywhere") == "Anywhere"
+    finally:
+        sources.configure({})

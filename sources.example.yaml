@@ -82,21 +82,42 @@
   text: [jobTitle, companyName, jobGeo, jobLevel, jobExcerpt, jobDescription]
   geo_field: jobGeo
 
+# One search per job title, newest first, limited to jobs open to applicants in your country
+# (worldwide jobs are included). Change `country` to your own two-letter code. The plain feed
+# (/jobs/api) only shows the newest few of 100,000+ jobs, so almost nothing would match.
 - name: Himalayas
   type: json
-  url: https://himalayas.app/jobs/api
-  params: {limit: 20}
-  pages: 5
-  page_param: offset
-  page_size: 20
+  url: https://himalayas.app/jobs/api/search
+  params: {country: US, sort: recent, ai_training: hide}
+  query_param: q
+  queries:
+    - solutions engineer
+    - forward deployed engineer
+    - technical support engineer
+    - integration engineer
+    - implementation engineer
+    - customer engineer
+    - backend engineer
+    - full stack developer
+    - software engineer
+    - nestjs
+    - laravel
+    - appian
+  query_delay: 1.5
+  pages: 2
+  page_param: page
+  page_start: 1
   items_path: jobs
   id: guid
   title: title
   company: companyName
   link: applicationLink
-  text: [title, companyName, seniority, locationRestrictions, categories, excerpt, description]
+  text: [title, companyName, seniority, employmentType, categories, excerpt, description]
   geo_field: locationRestrictions
   tz_field: timezoneRestrictions
+  expires_field: expiryDate
+  posted_field: pubDate
+  max_age_days: 30
 
 - name: Working Nomads
   type: json
