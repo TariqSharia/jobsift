@@ -114,6 +114,7 @@
   link: applicationLink
   text: [title, companyName, seniority, employmentType, categories, excerpt, description]
   geo_field: locationRestrictions
+  geo_empty_label: no country limit listed
   tz_field: timezoneRestrictions
   expires_field: expiryDate
   posted_field: pubDate

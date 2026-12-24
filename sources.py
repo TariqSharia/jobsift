@@ -202,7 +202,8 @@ def parse_json_items(data, src):
             "text": text or title,
             "source": name,
             # Shown in the alert only (never used to filter): the source's own location field.
-            "where": where_label(get_path(item, geo)) if geo else "",
+            "where": (where_label(get_path(item, geo)) or src.get("geo_empty_label", ""))
+            if geo else "",
         })
     return jobs
 

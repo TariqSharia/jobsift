@@ -377,3 +377,9 @@ def test_where_label_shortens_long_country_lists():
         assert sources.where_label("Anywhere") == "Anywhere"
     finally:
         sources.configure({})
+
+
+def test_empty_location_gets_the_configured_label():
+    src = {"name": "X", "geo_field": "geo", "geo_empty_label": "no country limit listed"}
+    jobs = sources.parse_json_items([{"id": 1, "title": "A", "geo": []}], src)
+    assert jobs[0]["where"] == "no country limit listed"
