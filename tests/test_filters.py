@@ -317,8 +317,8 @@ def test_region_wall_in_text_drops_unless_text_is_open():
 
 
 def test_other_language_postings_are_detected_but_short_ones_are_not():
-    spanish = "buscamos una persona con experiencia para trabajar en nuestro equipo de producto " * 15
-    english = "we are looking for a developer to work with our team and help the product grow " * 15
+    spanish = "buscamos una persona con experiencia para trabajar en nuestro equipo " * 15
+    english = "we are looking for a developer to work with our team and help it grow " * 15
     assert filters.mostly_not_english(spanish)
     assert not filters.mostly_not_english(english)
     assert not filters.mostly_not_english("Desarrollador remoto")
