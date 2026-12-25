@@ -101,6 +101,10 @@ Everything personal is configuration, not code. See the comments in
 | `worker/` | Cloudflare Worker for Telegram commands |
 | `tests/` | Python tests |
 
+## Author
+
+Designed and built by [Tariq Sharia](https://github.com/TariqSharia) with AI-assisted development.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
