@@ -280,3 +280,19 @@ mismatch_title_patterns:
   - '\b(go|golang|rust|java|kotlin|swift|scala|elixir|erlang|haskell)\b'
   - 'c\+\+'
   - '\b(linux|kernel|firmware|embedded|openstack|kafka|silicon|graphics|windowing|virtuali[sz]ation|blockchain)\b'
+
+# Companies you never want alerts from (whole name, any case).
+muted_companies: []
+
+# Skip postings written in a language other than English.
+english_postings_only: true
+
+# Region limits hidden in the TEXT (the location field often says "Remote" only). Regular
+# expressions on lowercase text. A job is dropped only if none of region_open_patterns match.
+region_wall_patterns:
+  - '\bremote(ly)?\s+(from\s+)?(with)?in\s+(the\s+)?(europe|eu|european union|eea|nordics?|dach|benelux|latam|latin america|north america|apac)\b'
+  - '\b(anywhere|located|based|residing|living|reside|live) (with)?in (the )?(europe|eu|european union|eea|nordics?|india|latam|latin america|north america|united states|us|usa|uk|united kingdom|canada)\b'
+  - '\bwithin the (nordic|dach|benelux|baltic) region\b'
+  - '\bcandidates (across|from|in) (the )?(latin america|latam|europe|eu|india|north america)\b'
+region_open_patterns:
+  - '\b(anywhere in the world|work from anywhere|worldwide|globally|all countries|any country|emea|middle east|mena)\b'

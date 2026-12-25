@@ -231,9 +231,46 @@ def board_location_open(location, extra_ok=()):
     return rest == ""
 
 
+_EN_WORDS = frozenset("the and of to with for you we our is are in will your this that".split())
+
+
+def mostly_not_english(text):
+    """True when a posting is written in another language (a long text with very few of the
+    small words every English text is full of). Short texts are never judged."""
+    words = re.findall(r"[^\W\d_]+", text.lower())
+    if len(words) < 120:
+        return False
+    return sum(w in _EN_WORDS for w in words) / len(words) < 0.08
+
+
+def is_muted(job, config):
+    """True when the company is on your `muted_companies` list (whole name, any case)."""
+    who = (job.get("company") or "").strip().lower()
+    return bool(who) and who in {str(c).strip().lower()
+                                 for c in config.get("muted_companies") or []}
+
+
+def region_walled(text_lower, config):
+    """True when the TEXT limits the job to a region ("remote within Europe") and nothing in
+    it says otherwise. One phrase from `region_open_patterns` ("anywhere in the world") is
+    enough to keep the job, because many postings mix both."""
+    if not _matches_any_pattern(text_lower, config.get("region_wall_patterns", [])):
+        return False
+    return not _matches_any_pattern(text_lower, config.get("region_open_patterns", []))
+
+
 def passes_filters(job, config):
     text_lower = job["text"].lower()
     home = config.get("home_region_terms", [])
+
+    if is_muted(job, config):
+        return False, []
+
+    if config.get("english_postings_only") and mostly_not_english(job["text"]):
+        return False, []
+
+    if region_walled(text_lower, config):
+        return False, []
 
     if geo_blocked(job.get("location"), home):
         return False, []

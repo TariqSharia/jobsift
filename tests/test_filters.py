@@ -5,6 +5,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 
 import yaml  # noqa: E402
 
+import filters  # noqa: E402
 from filters import extract_money_mentions, filter_jobs, passes_filters  # noqa: E402
 
 CONFIG = {
@@ -299,3 +300,33 @@ def test_alert_shows_location_line():
            "where": "Remote, EMEA", "score": 6}
     assert "📍 Remote, EMEA" in format_job(job)
     assert "📍" not in format_job(dict(job, where=""))
+
+
+REGION = {
+    "region_wall_patterns": [r"\bremote(ly)? (with)?in (europe|eu)\b"],
+    "region_open_patterns": [r"\banywhere in the world\b"],
+}
+
+
+def test_region_wall_in_text_drops_unless_text_is_open():
+    assert filters.region_walled("this job is remote within europe", REGION)
+    assert not filters.region_walled(
+        "remote within europe is ideal, but you can work from anywhere in the world", REGION)
+    assert not filters.region_walled("we have customers in europe", REGION)
+    assert not filters.region_walled("remote within europe", {})
+
+
+def test_other_language_postings_are_detected_but_short_ones_are_not():
+    spanish = "buscamos una persona con experiencia para trabajar en nuestro equipo de producto " * 15
+    english = "we are looking for a developer to work with our team and help the product grow " * 15
+    assert filters.mostly_not_english(spanish)
+    assert not filters.mostly_not_english(english)
+    assert not filters.mostly_not_english("Desarrollador remoto")
+
+
+def test_muted_company_matches_whole_name_only():
+    cfg = {"muted_companies": ["Hivex"]}
+    assert filters.is_muted({"company": " hivex "}, cfg)
+    assert not filters.is_muted({"company": "Hivex Labs"}, cfg)
+    assert not filters.is_muted({"company": ""}, cfg)
+    assert not filters.is_muted({"company": "Hivex"}, {"muted_companies": None})
