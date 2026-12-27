@@ -6,6 +6,7 @@ marks those as seen; a failed send is retried on the next run.
 """
 
 import html
+import json
 import os
 import time
 
@@ -38,18 +39,29 @@ def format_job(job):
     )
 
 
-def post_message(token, chat_id, text, session=requests, retries=2):
+def match_button(job):
+    """Optional button for a Telegram Worker that can answer "match:<ref>" (off by default)."""
+    if not os.environ.get("MATCH_BUTTON") or not job.get("ref"):
+        return None
+    button = {"text": "🎯 Match", "callback_data": f"match:{job['ref']}"}
+    return json.dumps({"inline_keyboard": [[button]]})
+
+
+def post_message(token, chat_id, text, session=requests, retries=2, markup=None):
     """Send one message; honours Telegram 429 retry_after. True on success."""
+    data = {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True,
+    }
+    if markup:
+        data["reply_markup"] = markup
     for _ in range(retries + 1):
         try:
             resp = session.post(
                 f"https://api.telegram.org/bot{token}/sendMessage",
-                data={
-                    "chat_id": chat_id,
-                    "text": text,
-                    "parse_mode": "HTML",
-                    "disable_web_page_preview": True,
-                },
+                data=data,
                 timeout=15,
             )
         except Exception as e:  # noqa: BLE001
@@ -72,7 +84,7 @@ def post_message(token, chat_id, text, session=requests, retries=2):
 def send_jobs(jobs, token, chat_id, session=requests):
     delivered = []
     for job in jobs:
-        if post_message(token, chat_id, format_job(job), session):
+        if post_message(token, chat_id, format_job(job), session, markup=match_button(job)):
             delivered.append(job["id"])
         time.sleep(0.05)
     print(f"[notifier] sent {len(delivered)}/{len(jobs)} Telegram messages")
