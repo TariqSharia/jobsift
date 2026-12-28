@@ -383,3 +383,91 @@ def test_empty_location_gets_the_configured_label():
     src = {"name": "X", "geo_field": "geo", "geo_empty_label": "no country limit listed"}
     jobs = sources.parse_json_items([{"id": 1, "title": "A", "geo": []}], src)
     assert jobs[0]["where"] == "no country limit listed"
+
+
+# ---------- Avature career portals ----------
+def avature_item(num, title, place, closes="10-Jan-2027"):
+    return (f'<article class="article article--result {num}" id="article--{num}">'
+            f'<h3><a class="link" href="https://x.org/portal/JobDetail/Some-Job/{num}">'
+            f' {title} </a></h3><span class="list-item-Duty Station">{place}</span> '
+            f'<span class="separator">&nbsp;•&nbsp;</span> '
+            f'<span class="list-item-posted">{closes}</span>'
+            f'<a href="https://x.org/portal/Login?jobId={num}">Apply</a></article>')
+
+
+AVATURE_DETAIL = """<nav>Menu</nav><main id="main"><style>.a{color:red}</style>
+<div><div class="f"><div>Duty Station(s)</div> <div>Home based</div> </div></div>
+<p>Bachelor's degree with 4 years of relevant experience</p>
+<table><tr><td>English</td><td>Fluent</td><td>Required</td></tr>
+<tr><td>French</td><td>Intermediate</td><td>Desirable</td></tr></table></main><footer>Foot</footer>"""
+
+AVATURE_SRC = {"name": "UNOPS", "type": "avature", "company": "UNOPS", "delay": 0,
+               "url": "https://x.org/portal/SearchJobs/", "search": "home based",
+               "location_any": ["home based"], "title_any": ["software", "developer"]}
+
+
+class PageResp:
+    def __init__(self, text, status=200):
+        self.text, self.status_code = text, status
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise requests.HTTPError(response=self)
+
+
+def avature_get(pages, detail_status=200, calls=None):
+    def get(url, params=None, **_):
+        if calls is not None:
+            calls.append((url, params))
+        if "/JobDetail/" in url:
+            return PageResp(AVATURE_DETAIL, detail_status)
+        return PageResp(pages.get(params["jobOffset"], '<article class="article--result">None'
+                                                       "</article>"))
+    return get
+
+
+def test_avature_keeps_jobs_by_place_and_title_across_pages(monkeypatch):
+    pages = {0: avature_item(1, "Software Developer (R&amp;D)", "Home based, Vienna")
+             + avature_item(2, "Driver", "Home based"),
+             2: avature_item(3, "Web Developer", "Nairobi")}
+    calls = []
+    monkeypatch.setattr(sources.requests, "get", avature_get(pages, calls=calls))
+    jobs = sources.fetch_avature(dict(AVATURE_SRC))
+    assert [j["id"] for j in jobs] == ["unops-1"]
+    job = jobs[0]
+    assert job["title"] == "Software Developer (R&D)" and job["company"] == "UNOPS"
+    assert job["url"] == "https://x.org/portal/JobDetail/Some-Job/1"
+    assert job["where"] == "Home based, Vienna, closes 10-Jan-2027"
+    # Only the fitting job's page was opened, and only its main part was read.
+    assert sum("/JobDetail/" in u for u, _ in calls) == 1
+    assert "4 years" in job["text"]
+    assert not any(w in job["text"] for w in ("Menu", "Foot", "color"))
+
+
+def test_page_text_keeps_table_rows_apart():
+    # "Fluent Required French" in one sentence would look like a demand for fluent French.
+    text = sources.page_text(AVATURE_DETAIL)
+    assert "Duty Station(s) Home based." in text
+    assert "English Fluent Required. French Intermediate Desirable" in text
+
+
+def test_avature_ignore_phrases_leaves_the_rest(monkeypatch):
+    monkeypatch.setattr(sources.requests, "get", avature_get(
+        {0: avature_item(1, "Software Developer", "Home based")}))
+    src = {**AVATURE_SRC, "ignore_phrases": ["Relevant Experience"]}
+    text = sources.fetch_avature(src)[0]["text"]
+    assert "relevant" not in text and "4 years of" in text
+
+
+def test_avature_job_without_its_page_is_kept_with_a_warning(monkeypatch):
+    monkeypatch.setattr(sources.requests, "get", avature_get(
+        {0: avature_item(1, "Software Developer", "Home based")}, detail_status=500))
+    jobs, stats = sources.fetch_all([AVATURE_SRC])
+    assert jobs[0]["text"] == "Software Developer. Home based"
+    assert stats[0]["count"] == 1 and "HTTP 500" in stats[0]["error"]
+
+
+def test_avature_empty_list_is_reported(monkeypatch):
+    monkeypatch.setattr(sources.requests, "get", avature_get({}))
+    jobs, stats = sources.fetch_all([AVATURE_SRC])
+    assert jobs == [] and "no jobs found" in stats[0]["error"]

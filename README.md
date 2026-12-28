@@ -24,8 +24,8 @@ asked) and keeps the rest, so the daily list is short enough to read.
 ## What it does
 
 - **Many sources, no code to add one.** Generic adapters for JSON APIs, RSS/Atom feeds,
-  the monthly Hacker News "Who is hiring" thread, and company boards on Greenhouse, Ashby
-  and Lever. A source is a block in `sources.yaml`.
+  the monthly Hacker News "Who is hiring" thread, Avature career portals (such as UNOPS),
+  and company boards on Greenhouse, Ashby and Lever. A source is a block in `sources.yaml`.
 - **Filters that remove walls.** Required and excluded keywords, title rules, regex walls
   (single-country residency, security clearance, region-locked postings), a maximum years of
   experience read from the posting text, and location and time-zone checks.
@@ -94,7 +94,7 @@ Everything personal is configuration, not code. See the comments in
 | File | Role |
 |---|---|
 | `main.py` | one run: fetch, filter, dedupe, cap, notify, save state |
-| `sources.py` | source adapters (JSON, RSS, HN, Greenhouse, Ashby, Lever) |
+| `sources.py` | source adapters (JSON, RSS, HN, Avature, Greenhouse, Ashby, Lever) |
 | `filters.py` | walls, years of experience, flags, scoring |
 | `notifier.py` | Telegram messages, with a markdown fallback |
 | `prefs.py` | merges Telegram-made changes (`prefs.json`) over the config |

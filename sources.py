@@ -483,6 +483,87 @@ def fetch_company_boards(src):
     return jobs
 
 
+# ---------- Avature career portals (UNOPS and other large employers) ----------
+# The job list is a plain web page: title, place and closing date, a few jobs per page. The full
+# text is on a second page, opened only for jobs whose place and title fit.
+_AV_ITEM = re.compile(r'<article\b[^>]*article--result.*?</article>', re.S)
+_AV_LINK = re.compile(r'<a\b[^>]*href="([^"]*/JobDetail/[^"?#]*/(\d+))"[^>]*>(.*?)</a>', re.S)
+_AV_SPAN = re.compile(r'<span class="list-item-([^"]+)">(.*?)</span>', re.S)
+_BLOCK_END = re.compile(r"</(?:p|li|tr|h[1-6]|table)>|</div>(?=\s*</div>)|<br\s*/?>", re.I)
+
+
+def page_text(markup):
+    """Text of the <main> part of a page, with a full stop after each row, item and paragraph."""
+    m = re.search(r"<main\b.*?</main>", markup or "", re.S)
+    body = re.sub(r"<(script|style)\b.*?</\1>", " ", m.group(0) if m else markup or "", flags=re.S)
+    text = clean_html(_BLOCK_END.sub(". ", body))
+    return re.sub(r"\s*\.(?:\s*\.)*(?=\s|$)", ".", text).strip(". ")
+
+
+def parse_avature_list(markup, src):
+    """Jobs on one list page. `closes` is the closing date as the site writes it."""
+    prefix, jobs = id_prefix(src["name"]), []
+    for block in _AV_ITEM.findall(markup or ""):
+        link = _AV_LINK.search(block)
+        if not link:
+            continue
+        spans = {k.strip().lower(): clean_html(v) for k, v in _AV_SPAN.findall(block)}
+        place, closes = spans.get("duty station", ""), spans.get("posted", "")
+        title = clean_html(link.group(3))
+        jobs.append({
+            "id": f"{prefix}-{link.group(2)}",
+            "title": title,
+            "company": src.get("company", ""),
+            "url": html.unescape(link.group(1)),
+            "text": clean_html(f"{title}. {place}"),
+            "source": src["name"],
+            "location": place,
+            "where": f"{place}, closes {closes}"[:120] if closes else place[:120],
+        })
+    return jobs
+
+
+def fetch_avature(src):
+    """Search an Avature portal, keep jobs by place and title, then read their full text."""
+    headers = {**HEADERS, "Accept": "text/html"}
+    delay = float(src.get("delay", 1))
+    places = [str(w).lower() for w in src.get("location_any") or []]
+    titles = [str(w).lower() for w in src.get("title_any") or []]
+    found = {}
+    for _ in range(max(1, int(src.get("max_pages") or 10))):
+        r = requests.get(expand_env(src["url"]), headers=headers, timeout=TIMEOUT,
+                         params={"search": src.get("search", ""), "jobOffset": len(found)})
+        r.raise_for_status()
+        fresh = [j for j in parse_avature_list(r.text, src) if j["id"] not in found]
+        if not fresh:
+            break
+        found.update((j["id"], j) for j in fresh)
+        time.sleep(delay)
+    if not found:
+        # The portal always has jobs, so an empty list means the page changed or blocked us.
+        raise ValueError("no jobs found on the list page")
+    jobs, bad = [], []
+    for job in found.values():
+        if places and not any(w in job["location"].lower() for w in places):
+            continue
+        if titles and not any(w in job["title"].lower() for w in titles):
+            continue
+        try:
+            r = requests.get(job["url"], headers=headers, timeout=TIMEOUT)
+            r.raise_for_status()
+            text = page_text(r.text)
+            for phrase in src.get("ignore_phrases") or []:
+                text = re.sub(re.escape(str(phrase)), " ", text, flags=re.I)
+            job["text"] = clean_html(f"{job['title']}. {text}")
+        except Exception as e:  # noqa: BLE001 - still worth an alert without its full text
+            bad.append(f"{job['title'][:40]}: {describe_error(e)}")
+        jobs.append(job)
+        time.sleep(delay)
+    src.setdefault("_warnings", []).extend(bad)
+    print(f"[sources] {src['name']}: {len(found)} listed, {len(jobs)} fit by place and title")
+    return jobs
+
+
 def require_any(jobs, words):
     """Optional per-source gate: keep only jobs whose text mentions one of `words`."""
     if not words:
@@ -501,6 +582,7 @@ ADAPTERS = {
     "json": fetch_json,
     "rss": fetch_rss,
     "hn_hiring": fetch_hn_hiring,
+    "avature": fetch_avature,
     "greenhouse": fetch_company_boards,
     "ashby": fetch_company_boards,
     "lever": fetch_company_boards,

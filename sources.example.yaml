@@ -4,6 +4,7 @@
 # type: json      any JSON API. Fields are dotted paths into each item.
 # type: rss       any RSS/Atom feed.
 # type: hn_hiring Hacker News "Who is Hiring" monthly thread.
+# type: avature   a career portal built on Avature (web pages, no API).
 #
 # API keys: write ${MY_KEY} anywhere in url/params/headers and set
 # MY_KEY as an environment variable (GitHub secret). Never paste keys here.
@@ -130,6 +131,20 @@
   text: [title, company_name, category_name, tags, location, description]
   geo_field: location
   geo_allow: [anywhere, worldwide, global, emea, middle east, mena, asia, time zone, timezone, cet, eet, remote]
+
+# UNOPS, a United Nations agency that hires home-based developers. type: avature works for other
+# career portals built on Avature too (their list page address ends in /SearchJobs/). Only jobs
+# whose place and title contain one of these words are opened and read in full.
+- name: UNOPS
+  type: avature
+  url: https://careers.unops.org/careersmarketplace/SearchJobs/
+  company: UNOPS
+  search: home based
+  location_any: [home based, remote]
+  title_any: [software, developer, programmer, full stack, full-stack, web, "ict ", digital,
+              application, information systems, low-code, integration, technical support]
+  # Said on UN pages about travel or an office address, not about who can apply.
+  ignore_phrases: [security clearance, office based]
 
 - name: HN Who Is Hiring
   type: hn_hiring
