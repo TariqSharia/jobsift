@@ -5,7 +5,7 @@
 # type: rss       any RSS/Atom feed.
 # type: hn_hiring Hacker News "Who is Hiring" monthly thread.
 # type: avature   a career portal built on Avature (web pages, no API).
-# type: workday   a career site on myworkdayjobs.com (IQVIA and many large employers).
+# type: workday   a career site on myworkdayjobs.com (many large employers).
 #
 # API keys: write ${MY_KEY} anywhere in url/params/headers and set
 # MY_KEY as an environment variable (GitHub secret). Never paste keys here.
@@ -147,16 +147,16 @@
   # Said on UN pages about travel or an office address, not about who can apply.
   ignore_phrases: [security clearance, office based]
 
-# IQVIA, a health-data company with an office in Ramallah. type: workday works for any career site
-# on myworkdayjobs.com: put its address in url and your city or country in search and location_any.
-- name: IQVIA
-  type: workday
-  url: https://iqvia.wd1.myworkdayjobs.com/IQVIA
-  company: IQVIA
-  search: Ramallah
-  location_any: [ramallah, palestine]
-  # Office and hybrid work is fine in your own city, so these words must not hide the job.
-  ignore_phrases: [hybrid, office-based, office based, on-site, onsite]
+# type: workday works for any career site on myworkdayjobs.com. Put its address in url and your
+# city or country in search and location_any, then remove the # signs.
+# - name: Acme
+#   type: workday
+#   url: https://acme.wd1.myworkdayjobs.com/Careers
+#   company: Acme
+#   search: Berlin
+#   location_any: [berlin, germany]
+#   # Office and hybrid work may be fine in your own city, so these words must not hide the job.
+#   ignore_phrases: [hybrid, office-based, office based, on-site, onsite]
 
 - name: HN Who Is Hiring
   type: hn_hiring

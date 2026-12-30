@@ -16,16 +16,15 @@ sources ──▶ filter ──▶ score ──▶ dedupe ──▶ cap per run/
 
 ## Why I built it
 
-I was searching for remote work from a country that many employers cannot hire in, and
-most job boards hide that fact until you have already applied. jobsift reads the posting
-text, drops the ones with hard walls (a single country, a security clearance, too many years
-asked) and keeps the rest, so the daily list is short enough to read.
+Many remote job posts hide limits, such as a single country, a security clearance or too many
+years of experience, until late in the application. jobsift reads the posting text, drops the
+ones with hard walls and keeps the rest, so the daily list is short enough to read.
 
 ## What it does
 
 - **Many sources, no code to add one.** Generic adapters for JSON APIs, RSS/Atom feeds,
-  the monthly Hacker News "Who is hiring" thread, Avature career portals (such as UNOPS),
-  Workday career sites (such as IQVIA), and company boards on Greenhouse, Ashby and Lever.
+  the monthly Hacker News "Who is hiring" thread, career sites built on Avature
+  or Workday, and company boards on Greenhouse, Ashby and Lever.
   A source is a block in `sources.yaml`.
 - **Filters that remove walls.** Required and excluded keywords, title rules, regex walls
   (single-country residency, security clearance, region-locked postings), a maximum years of

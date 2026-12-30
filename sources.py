@@ -564,7 +564,7 @@ def fetch_avature(src):
     return jobs
 
 
-# ---------- Workday career sites (IQVIA and many other large employers) ----------
+# ---------- Workday career sites (many large employers) ----------
 # The site's own search returns a short list; each fitting job is then opened for its full text.
 def workday_api(url):
     """https://acme.wd1.myworkdayjobs.com/Careers -> the address its own search page calls."""
