@@ -564,6 +564,77 @@ def fetch_avature(src):
     return jobs
 
 
+# ---------- Workday career sites (IQVIA and many other large employers) ----------
+# The site's own search returns a short list; each fitting job is then opened for its full text.
+def workday_api(url):
+    """https://acme.wd1.myworkdayjobs.com/Careers -> the address its own search page calls."""
+    m = re.match(r"(https://([\w-]+)\.[\w.-]*myworkdayjobs\.com)/(?:[a-z]{2}-[A-Z]{2}/)?([\w-]+)",
+                 url)
+    if not m:
+        raise ValueError("not a Workday career site address")
+    return f"{m.group(1)}/wday/cxs/{m.group(2)}/{m.group(3)}"
+
+
+def fetch_workday(src):
+    """Search a Workday site, keep jobs by place and title, then read their full text."""
+    api, prefix = workday_api(src["url"]), id_prefix(src["name"])
+    delay = float(src.get("delay", 1))
+    places = [str(w).lower() for w in src.get("location_any") or []]
+    titles = [str(w).lower() for w in src.get("title_any") or []]
+    found = {}
+    for _ in range(max(1, int(src.get("max_pages") or 5))):
+        r = requests.post(f"{api}/jobs", headers=HEADERS, timeout=TIMEOUT, json={
+            "appliedFacets": {}, "limit": 20, "offset": len(found),
+            "searchText": src.get("search", "")})
+        r.raise_for_status()
+        page = r.json().get("jobPostings")
+        if page is None:
+            # No matches is normal here (an empty list); a missing list means the site changed.
+            raise ValueError("no job list in the answer")
+        fresh = [p for p in page if p.get("externalPath") and p["externalPath"] not in found]
+        if not fresh:
+            break
+        found.update((p["externalPath"], p) for p in fresh)
+        time.sleep(delay)
+    jobs, bad = [], []
+    for path, post in found.items():
+        title, place = clean_html(post.get("title")), clean_html(post.get("locationsText"))
+        if titles and not any(w in title.lower() for w in titles):
+            continue
+        several = re.fullmatch(r"\d+ locations", place.lower())  # the names are on the job's page
+        if places and not several and not any(w in place.lower() for w in places):
+            continue
+        text = ""
+        try:
+            r = requests.get(api + path, headers=HEADERS, timeout=TIMEOUT)
+            r.raise_for_status()
+            info = r.json().get("jobPostingInfo") or {}
+            if several:
+                place = ", ".join([to_text(info.get("location")),
+                                   *map(to_text, info.get("additionalLocations") or [])])
+                if places and not any(w in place.lower() for w in places):
+                    continue
+            text = clean_html(_BLOCK_END.sub(". ", info.get("jobDescription") or ""))
+            for phrase in src.get("ignore_phrases") or []:
+                text = re.sub(re.escape(str(phrase)), " ", text, flags=re.I)
+        except Exception as e:  # noqa: BLE001 - still worth an alert without its full text
+            bad.append(f"{title[:40]}: {describe_error(e)}")
+        jobs.append({
+            "id": f"{prefix}-{path.rsplit('/', 1)[-1].rsplit('_', 1)[-1]}",
+            "title": title,
+            "company": src.get("company", ""),
+            "url": src["url"].rstrip("/") + path,
+            "text": clean_html(f"{title}. {place}. {text}"),
+            "source": src["name"],
+            "location": place,
+            "where": place[:120],
+        })
+        time.sleep(delay)
+    src.setdefault("_warnings", []).extend(bad)
+    print(f"[sources] {src['name']}: {len(found)} listed, {len(jobs)} fit by place and title")
+    return jobs
+
+
 def require_any(jobs, words):
     """Optional per-source gate: keep only jobs whose text mentions one of `words`."""
     if not words:
@@ -583,6 +654,7 @@ ADAPTERS = {
     "rss": fetch_rss,
     "hn_hiring": fetch_hn_hiring,
     "avature": fetch_avature,
+    "workday": fetch_workday,
     "greenhouse": fetch_company_boards,
     "ashby": fetch_company_boards,
     "lever": fetch_company_boards,
