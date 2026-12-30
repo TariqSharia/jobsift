@@ -471,3 +471,89 @@ def test_avature_empty_list_is_reported(monkeypatch):
     monkeypatch.setattr(sources.requests, "get", avature_get({}))
     jobs, stats = sources.fetch_all([AVATURE_SRC])
     assert jobs == [] and "no jobs found" in stats[0]["error"]
+
+
+# ---------- Workday career sites ----------
+WORKDAY_SRC = {"name": "Acme", "type": "workday", "company": "Acme", "delay": 0,
+               "url": "https://acme.wd1.myworkdayjobs.com/Careers", "search": "Ramallah",
+               "location_any": ["ramallah"], "title_any": ["software", "developer"]}
+
+
+def workday_post(num, title, place):
+    return {"title": title, "externalPath": f"/job/Some-Place/Some-Job_R{num}",
+            "locationsText": place, "postedOn": "Posted Today"}
+
+
+class JsonResp(PageResp):
+    def __init__(self, data, status=200):
+        super().__init__("", status)
+        self.data = data
+
+    def json(self):
+        return self.data
+
+
+def fake_workday(monkeypatch, posts, info=None, detail_status=200):
+    """Serves `posts` as page one and `info` as every job page. Returns the opened addresses."""
+    opened = []
+
+    def post(url, json=None, **_):
+        assert url == "https://acme.wd1.myworkdayjobs.com/wday/cxs/acme/Careers/jobs"
+        assert json["searchText"] == "Ramallah"
+        return JsonResp({"total": len(posts), "jobPostings": posts[json["offset"]:]})
+
+    def get(url, **_):
+        opened.append(url)
+        return JsonResp({"jobPostingInfo": info or {}}, detail_status)
+
+    monkeypatch.setattr(sources.requests, "post", post)
+    monkeypatch.setattr(sources.requests, "get", get)
+    return opened
+
+
+def test_workday_keeps_jobs_by_place_and_title(monkeypatch):
+    opened = fake_workday(monkeypatch, [
+        workday_post(1, "Software Developer", "Ramallah, Palestine"),
+        workday_post(2, "Nurse", "Ramallah, Palestine"),
+        workday_post(3, "Software Developer", "Cairo, Egypt"),
+    ], {"jobDescription": "<p>Hybrid role</p><p>3 years of experience &amp; SQL</p>"})
+    jobs = sources.fetch_workday({**WORKDAY_SRC, "ignore_phrases": ["hybrid"]})
+    assert [j["id"] for j in jobs] == ["acme-R1"]
+    assert jobs[0]["url"] == ("https://acme.wd1.myworkdayjobs.com/Careers"
+                              "/job/Some-Place/Some-Job_R1")
+    assert jobs[0]["where"] == "Ramallah, Palestine"
+    assert "3 years of experience & SQL" in jobs[0]["text"]
+    assert "ybrid" not in jobs[0]["text"]
+    assert len(opened) == 1  # only the fitting job was opened
+
+
+def test_workday_reads_the_places_of_a_job_with_several(monkeypatch):
+    posts = [workday_post(1, "Software Developer", "2 Locations")]
+    fake_workday(monkeypatch, posts, {"location": "Cairo, Egypt",
+                                      "additionalLocations": ["Ramallah, Palestine"]})
+    assert sources.fetch_workday(dict(WORKDAY_SRC))[0]["location"] == (
+        "Cairo, Egypt, Ramallah, Palestine")
+    fake_workday(monkeypatch, posts, {"location": "Cairo, Egypt",
+                                      "additionalLocations": ["Paris, France"]})
+    assert sources.fetch_workday(dict(WORKDAY_SRC)) == []
+
+
+def test_workday_job_without_its_page_is_kept_with_a_warning(monkeypatch):
+    fake_workday(monkeypatch, [workday_post(1, "Software Developer", "Ramallah, Palestine")],
+                 detail_status=500)
+    jobs, stats = sources.fetch_all([WORKDAY_SRC])
+    assert len(jobs) == 1 and "HTTP 500" in stats[0]["error"]
+
+
+def test_workday_empty_list_is_normal_but_a_missing_one_is_reported(monkeypatch):
+    fake_workday(monkeypatch, [])
+    assert sources.fetch_all([WORKDAY_SRC])[1][0]["error"] is None
+    monkeypatch.setattr(sources.requests, "post", lambda *a, **k: JsonResp({"error": "x"}))
+    assert "no job list" in sources.fetch_all([WORKDAY_SRC])[1][0]["error"]
+
+
+def test_workday_address_must_be_a_workday_site():
+    assert sources.workday_api("https://a.wd3.myworkdayjobs.com/en-US/Jobs") == (
+        "https://a.wd3.myworkdayjobs.com/wday/cxs/a/Jobs")
+    with pytest.raises(ValueError):
+        sources.workday_api("https://example.com/jobs")

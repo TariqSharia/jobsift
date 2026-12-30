@@ -25,7 +25,8 @@ asked) and keeps the rest, so the daily list is short enough to read.
 
 - **Many sources, no code to add one.** Generic adapters for JSON APIs, RSS/Atom feeds,
   the monthly Hacker News "Who is hiring" thread, Avature career portals (such as UNOPS),
-  and company boards on Greenhouse, Ashby and Lever. A source is a block in `sources.yaml`.
+  Workday career sites (such as IQVIA), and company boards on Greenhouse, Ashby and Lever.
+  A source is a block in `sources.yaml`.
 - **Filters that remove walls.** Required and excluded keywords, title rules, regex walls
   (single-country residency, security clearance, region-locked postings), a maximum years of
   experience read from the posting text, and location and time-zone checks.
