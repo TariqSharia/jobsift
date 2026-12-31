@@ -65,7 +65,9 @@ _NUM_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "s
               "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "fifteen": 15}
 _NUM = r"(\d{1,2}|" + "|".join(_NUM_WORDS) + r")"
 _YEARS = re.compile(
-    _NUM + r"\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*" + _NUM + r"\s*)?(?:or more\s+)?(?:years?|yrs?)\b"
+    _NUM + r"\s*(?:\+|plus)?\s*(?:(?:-|–|to)\s*" + _NUM + r"\s*)?\)?\s*"
+    r"(?:or more\s+)?(?:years?|yrs?)\b"
+    r"|\b(\d{1,2})\s*\+\s*(?=experience\b)"
 )
 
 
@@ -77,7 +79,8 @@ def required_years(text):
     """Highest 'N years of experience' requirement in the text, or None.
 
     Only counts mentions near the word 'experience' (so '10 years of company history' is
-    ignored); a range like '5-8 years' counts as its lower end, '5+' as 5.
+    ignored); a range like '5-8 years' counts as its lower end, '5+' as 5. Also reads
+    'seven (7) years' and '5+ experience in'.
     """
     low = text.lower()
     found = []
@@ -85,7 +88,7 @@ def required_years(text):
         near = low[max(0, m.start() - 40): m.end() + 60]
         if "experience" not in near and "exp." not in near:
             continue
-        n = _to_int(m.group(1))
+        n = _to_int(m.group(1) or m.group(3))
         if n is not None and 1 <= n <= 30:
             found.append(n)
     return max(found) if found else None

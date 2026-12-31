@@ -330,3 +330,12 @@ def test_muted_company_matches_whole_name_only():
     assert not filters.is_muted({"company": "Hivex Labs"}, cfg)
     assert not filters.is_muted({"company": ""}, cfg)
     assert not filters.is_muted({"company": "Hivex"}, {"muted_companies": None})
+
+
+def test_required_years_reads_numbers_in_brackets_and_bare_plus():
+    text = ("A master's degree with five (5) years of relevant experience is required. Or, a "
+            "bachelor's degree with seven (7) years of relevant experience, is required.")
+    assert filters.required_years(text) == 7
+    assert filters.required_years("At least three (3) years of experience as a developer") == 3
+    assert filters.required_years("5+ Experience in telecom projects") == 5
+    assert filters.required_years("A team of 5+ people. Experience with SQL is a plus") is None
